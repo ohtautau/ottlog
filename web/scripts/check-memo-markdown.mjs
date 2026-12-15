@@ -25,6 +25,9 @@ try{for(const [width,height] of [[1440,900],[390,844],[320,667],[390,440]]){
  await expect(card.locator('h2').first()).toHaveText('必带');await expect(card.locator('strong')).toHaveText('护照');
  expect(await card.locator('button,a,input').count()).toBe(0);for(const text of await card.locator('li').allTextContents())expect(text).not.toContain('[ ]');
  const previewBounds=await card.locator('.memo-note-body').boundingBox();expect(previewBounds.height).toBeLessThanOrEqual(73);
+ const firstRows=await card.locator('li').evaluateAll(nodes=>nodes.filter(n=>n.parentElement.tagName==='UL'&&n.parentElement.parentElement.tagName!=='LI').slice(0,2).map(n=>{const range=document.createRange();range.selectNodeContents(n.firstChild);return range.getBoundingClientRect().toJSON();}));
+ for(const row of firstRows)expect(row.bottom).toBeLessThanOrEqual(previewBounds.y+previewBounds.height+1);
+ await page.screenshot({path:`${out}/${width}-${height}-cards.png`});
  expect(writes).toEqual([]);await card.click();
  const editor=page.locator('.document-editor-sheet'),preview=editor.locator('.memo-body-preview'),toggle=editor.getByRole('button',{name:'便签 Markdown 预览',exact:true});
  await expect(toggle).toHaveAttribute('aria-pressed','true');await expect(preview.locator('.markdown-task-toggle')).toHaveCount(4);
@@ -50,7 +53,19 @@ try{for(const [width,height] of [[1440,900],[390,844],[320,667],[390,440]]){
  await page.screenshot({path:`${out}/${width}-${height}-editor.png`});
  await page.keyboard.press('Escape');await expect(editor).toHaveCount(0);await page.reload();await card.click();
  await expect(page.getByRole('button',{name:'取消勾选：充电线',exact:true})).toHaveAttribute('aria-pressed','true');
- await page.keyboard.press('Escape');await page.getByRole('button',{name:'编辑便签：长清单',exact:true}).click();
+ await page.keyboard.press('Escape');
+ if(width>=390&&height>600){
+  await page.getByRole('button',{name:'创建便签',exact:true}).click();const composer=page.locator('.entry-composer');
+  await composer.getByRole('textbox',{name:'便签标题',exact:true}).fill('新建Markdown');
+  await composer.getByRole('textbox',{name:'便签内容',exact:true}).fill('## 新清单\n- [ ] 新事项');
+  await composer.getByRole('button',{name:'便签 Markdown 预览',exact:true}).click();
+  await composer.getByRole('button',{name:'勾选：新事项',exact:true}).click();
+  await expect.poll(()=>states['md-fixture'].notes.find(n=>n.title==='新建Markdown')?.body).toBe('## 新清单\n- [x] 新事项');
+  expect(states['md-fixture'].notes.filter(n=>n.title==='新建Markdown')).toHaveLength(1);
+  expect(states['md-fixture'].notes.find(n=>n.title==='新建Markdown').checklist).toBeUndefined();
+  await page.keyboard.press('Escape');await expect(composer).toHaveCount(0);
+ }
+ await page.getByRole('button',{name:'编辑便签：长清单',exact:true}).click();
  await expect(editor.locator('.markdown-task-toggle')).toHaveCount(29);await editor.getByRole('button',{name:'勾选：物品29',exact:true}).click();
  await expect.poll(()=>states['md-fixture'].notes.find(n=>n.id==='long').body.endsWith('- [x] 物品29')).toBe(true);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);

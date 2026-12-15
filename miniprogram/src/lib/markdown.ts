@@ -37,11 +37,11 @@ export function createMarkdownRenderer(resolveImage: (source: string) => string,
   const markdown = new MarkdownIt({ html: false, breaks: true, linkify: true, typographer: false });
   const textStyle = (style: string) => inheritTypography ? `${style}font-size:inherit;color:inherit;` : style;
   const styles: Record<string, string> = {
-    paragraph_open: `margin:0 0 ${compact ? 4 : 18}px;line-height:${compact ? 1.65 : 1.95};word-wrap:break-word;`,
+    paragraph_open: `margin:0 0 ${passive ? 0 : compact ? 4 : 18}px;line-height:${compact ? 1.65 : 1.95};word-wrap:break-word;`,
     blockquote_open: `margin:${compact ? 6 : 22}px 0;padding:${compact ? '6px 8px' : '14px 18px'};border-left:4px solid #91ccbc;background:#182b38;color:#d3e3e5;`,
-    bullet_list_open: `padding-left:24px;margin:${compact ? '4px 0 6px' : '12px 0 20px'};`,
-    ordered_list_open: `padding-left:26px;margin:${compact ? '4px 0 6px' : '12px 0 20px'};`,
-    list_item_open: `margin:${compact ? 2 : 6}px 0;line-height:${compact ? 1.65 : 1.9};`,
+    bullet_list_open: `padding-left:24px;margin:${passive ? '0' : compact ? '4px 0 6px' : '12px 0 20px'};`,
+    ordered_list_open: `padding-left:26px;margin:${passive ? '0' : compact ? '4px 0 6px' : '12px 0 20px'};`,
+    list_item_open: `margin:${passive ? 0 : compact ? 2 : 6}px 0;line-height:${compact ? 1.65 : 1.9};`,
     strong_open: 'font-weight:700;color:#f3eee4;',
     em_open: 'font-style:italic;color:#bed9ea;',
     s_open: 'text-decoration:line-through;color:#8c9aad;',
@@ -60,7 +60,7 @@ export function createMarkdownRenderer(resolveImage: (source: string) => string,
   markdown.renderer.rules.heading_open = (tokens, index, options, _env, renderer) => {
     const level = Number(tokens[index].tag.slice(1));
     const size = [30, 27, 23, 20, 18, 17][level - 1] || 20;
-    tokens[index].attrSet('style', textStyle(`font-size:${size}px;font-weight:800;line-height:1.5;margin:${compact ? '8px 0 4px' : '30px 0 14px'};color:#f3eee4;`));
+    tokens[index].attrSet('style', textStyle(`font-size:${size}px;font-weight:800;line-height:1.5;margin:${passive ? '0 0 4px' : compact ? '8px 0 4px' : '30px 0 14px'};color:#f3eee4;`));
     return renderer.renderToken(tokens, index, options);
   };
   markdown.renderer.rules.code_inline = (tokens, index) => `<code style="${textStyle(`padding:2px 5px;background:#21364c;color:#acd8ce;font-family:monospace;font-size:0.9em;word-break:break-word;${compact ? 'white-space:pre-wrap;' : ''}`)}">${markdown.utils.escapeHtml(tokens[index].content)}</code>`;
@@ -87,7 +87,8 @@ export function createMarkdownRenderer(resolveImage: (source: string) => string,
   const wrap = (html: string) => `<div style="${textStyle(`font-size:16px;line-height:${compact ? 1.65 : 1.95};color:#d2dce8;word-wrap:break-word;${compact ? 'white-space:normal;' : ''}`)}">${html}</div>`;
   function prepare(content: string, interactive: boolean) {
     const env = {}, tokens = markdown.parse(content, env), entries = taskEntries(content, tokens);
-    for (const { inline, task } of entries.values()) {
+    for (const [index, { inline, task }] of entries) {
+      if (passive) tokens[index].attrJoin('style', 'list-style-type:none;');
       const first = inline.children![0];
       first.content = first.content.replace(/^\[[ xX]\](?:[ \t]+|$)/, interactive ? '' : `${task.checked ? '☑' : '☐'} `);
     }
