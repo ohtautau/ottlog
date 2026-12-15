@@ -1,8 +1,39 @@
 import MarkdownIt from 'markdown-it';
 import { trimTextEnd } from './text-whitespace';
+import type Token from 'markdown-it/lib/token.mjs';
+
+export type MarkdownTask = { line: number; offset: number; checked: boolean; label: string };
+export type MarkdownBlock = { kind: 'html'; html: string } | { kind: 'list' | 'item' | 'quote'; children: MarkdownBlock[]; task?: MarkdownTask; start?: number };
+const taskParser = new MarkdownIt({ html: false });
+function taskEntries(content: string, tokens: Token[]) {
+  const starts = [0];
+  for (const match of content.matchAll(/\r\n|\r|\n/g)) starts.push(match.index! + match[0].length);
+  const entries = new Map<number, { task: MarkdownTask; inline: Token }>();
+  tokens.forEach((token, index) => {
+    const inline = tokens[index + 2];
+    if (token.type !== 'list_item_open' || tokens[index + 1]?.type !== 'paragraph_open' || inline?.type !== 'inline') return;
+    const marker = inline.content.match(/^\[([ xX])\](?:[ \t]+|$)/);
+    const line = token.map?.[0];
+    if (!marker || line === undefined || inline.children?.[0]?.type !== 'text') return;
+    const source = content.slice(starts[line], starts[line + 1]);
+    const prefix = source.match(/^([ \t]*(?:>[ \t]*)*(?:[-+*]|\d+[.)])[ \t]+\[)([ xX])\](?:\s|$)/);
+    if (!prefix) return;
+    const label = inline.children.map(child => ['text', 'code_inline', 'image'].includes(child.type) ? child.content : child.type === 'softbreak' || child.type === 'hardbreak' ? '\n' : '').join('').replace(/^\[[ xX]\](?:[ \t]+|$)/, '').split('\n')[0];
+    entries.set(index, { inline, task: { line, offset: starts[line] + prefix[1].length, checked: marker[1] !== ' ', label } });
+  });
+  return entries;
+}
+export function markdownTasks(content: string): MarkdownTask[] {
+  return [...taskEntries(content, taskParser.parse(content, {})).values()].map(entry => entry.task);
+}
+/** Only change the original marker; code blocks, spacing and line endings stay intact. */
+export function setMarkdownTaskChecked(content: string, task: MarkdownTask, checked: boolean): string {
+  const current = markdownTasks(content).find(item => item.line === task.line && item.offset === task.offset && item.label === task.label && item.checked === task.checked);
+  return current && current.checked !== checked ? content.slice(0, current.offset) + (checked ? 'x' : ' ') + content.slice(current.offset + 1) : content;
+}
 
 /** RichText does not inherit browser stylesheet selectors consistently. Style each node. */
-export function createMarkdownRenderer(resolveImage: (source: string) => string, { inheritTypography = false, compact = false, attachmentImages = false }: { inheritTypography?: boolean; compact?: boolean; attachmentImages?: boolean } = {}) {
+export function createMarkdownRenderer(resolveImage: (source: string) => string, { inheritTypography = false, compact = false, attachmentImages = false, passive = false }: { inheritTypography?: boolean; compact?: boolean; attachmentImages?: boolean; passive?: boolean } = {}) {
   const markdown = new MarkdownIt({ html: false, breaks: true, linkify: true, typographer: false });
   const textStyle = (style: string) => inheritTypography ? `${style}font-size:inherit;color:inherit;` : style;
   const styles: Record<string, string> = {
@@ -49,5 +80,46 @@ export function createMarkdownRenderer(resolveImage: (source: string) => string,
     tokens[index].attrSet('style', `${attachmentImages ? 'width:100%;max-width:320px;max-height:240px;object-fit:contain;' : 'max-width:100%;'}height:auto;display:block;margin:${compact ? 6 : 18}px auto;`);
     return image(tokens, index, options, env, renderer);
   };
-  return (content: string) => `<div style="${textStyle(`font-size:16px;line-height:${compact ? 1.65 : 1.95};color:#d2dce8;word-wrap:break-word;${compact ? 'white-space:normal;' : ''}`)}">${markdown.render(trimTextEnd(content))}</div>`;
+  if (passive) {
+    markdown.renderer.rules.link_open = () => '<span style="text-decoration:underline;">';
+    markdown.renderer.rules.link_close = () => '</span>';
+  }
+  const wrap = (html: string) => `<div style="${textStyle(`font-size:16px;line-height:${compact ? 1.65 : 1.95};color:#d2dce8;word-wrap:break-word;${compact ? 'white-space:normal;' : ''}`)}">${html}</div>`;
+  function prepare(content: string, interactive: boolean) {
+    const env = {}, tokens = markdown.parse(content, env), entries = taskEntries(content, tokens);
+    for (const { inline, task } of entries.values()) {
+      const first = inline.children![0];
+      first.content = first.content.replace(/^\[[ xX]\](?:[ \t]+|$)/, interactive ? '' : `${task.checked ? '☑' : '☐'} `);
+    }
+    return { env, tokens, entries };
+  }
+  function render(content: string) {
+    const { env, tokens } = prepare(trimTextEnd(content), false);
+    return wrap(markdown.renderer.render(tokens, markdown.options, env));
+  }
+  function blocks(content: string): MarkdownBlock[] {
+    const { env, tokens, entries } = prepare(content, true);
+    const html = (part: Token[]) => wrap(markdown.renderer.render(part, markdown.options, env));
+    function read(from: number, to: number, list = false): MarkdownBlock[] {
+      const result: MarkdownBlock[] = []; let pending: Token[] = [];
+      const flush = () => { if (pending.length) { result.push({ kind: 'html', html: html(pending) }); pending = []; } };
+      for (let index = from; index < to; index++) {
+        const token = tokens[index];
+        if (['bullet_list_open', 'ordered_list_open', 'list_item_open', 'blockquote_open'].includes(token.type)) {
+          let end = index + 1, depth = 1;
+          for (; end < to; end++) { depth += tokens[end].nesting; if (!depth) break; }
+          if (list && token.type === 'list_item_open' || [...entries.keys()].some(key => key >= index && key < end)) {
+            flush();
+            const kind = token.type === 'list_item_open' ? 'item' : token.type === 'blockquote_open' ? 'quote' : 'list';
+            result.push({ kind, children: read(index + 1, end, kind === 'list'), task: entries.get(index)?.task, start: token.type === 'ordered_list_open' ? Number(token.attrGet('start') || 1) : undefined });
+            index = end; continue;
+          }
+        }
+        pending.push(token);
+      }
+      flush(); return result;
+    }
+    return read(0, tokens.length);
+  }
+  return Object.assign(render, { blocks });
 }

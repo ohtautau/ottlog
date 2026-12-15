@@ -6,6 +6,7 @@ import DocumentEditorSheet from '../../components/document-editor-sheet';
 import CardGroupContent from '../../components/card-group-content';
 import { MemoCard } from '../../components/data-card-views';
 import EditorPreviewButton from '../../components/editor-preview-button';
+import MarkdownContent from '../../components/markdown-content';
 import CheckSymbol from '../../components/check-symbol';
 import EmptyState from '../../components/empty-state';
 import { trimTextEnd } from '../../lib/text-whitespace';
@@ -134,7 +135,7 @@ export default function Memos() {
   }
   function edit(note: Memo) {
     if (!writable || deleting.current || busy || imageBusy) return;
-    setMemoPreview(false);persistedMemo.current = { ...note, tags: [...note.tags] }; setAutosaveError(''); setEditorTagsOpen(false); setMoreOpen(false);
+    setMemoPreview(!!note.body.trim());persistedMemo.current = { ...note, tags: [...note.tags] }; setAutosaveError(''); setEditorTagsOpen(false); setMoreOpen(false);
     draftOwner.current = owner;
     const retained = dismissedEditors.current.get(note.id);
     const resume = retained?.owner === owner && retained.draft.id === note.id ? retained : null;
@@ -254,7 +255,7 @@ export default function Memos() {
         <CardGroupContent className='floating-create-content'>{!ready ? <View className='memo-list-empty'><View className='memo-empty-paper' aria-hidden /><Text className='memo-empty-title'>正在读取便签…</Text></View> : !valid ? <View className='memo-list-empty'><Text className='memo-empty-title'>暂时无法显示便签</Text><Text>当前数据格式暂不兼容，原始数据已保留。</Text><ActionButton className='button-label tool-secondary' onClick={retry}>重新读取</ActionButton></View> : filtered.length ? <View className='memo-list'>{filtered.map(note => {
           const photos = note.images?.filter(isMemoImage) ?? [];
           const title = noteTitle(note);
-          return <MemoCard key={note.id} title={title} body={note.body ? excerpt(note.body) : photos.length ? `${photos.length} 张图片` : checklistSummary(note.checklist) || '暂无正文'} selected={selected.includes(note.id)} selecting={managing} priority={memoPriority(note)} images={photos}
+          return <MemoCard key={note.id} title={title} body={note.body ? <MarkdownContent value={note.body} compact /> : photos.length ? `${photos.length} 张图片` : checklistSummary(note.checklist) || '暂无正文'} selected={selected.includes(note.id)} selecting={managing} priority={memoPriority(note)} images={photos}
               onOpen={() => { if (writable && !busy && !imageBusy && !deletionRef.current) { if(managing)toggleSelected(note.id);else edit(note); } }}
               metadata={<>{note.pinned && <Text className='memo-note-pinned'>置顶</Text>}{note.tags.slice(0, 2).map(tag => <Text className='memo-note-tag' key={tag}>{tagLabel(tag)}</Text>)}{note.tags.length > 2 && <Text>＋{note.tags.length - 2}</Text>}{!!photos.length && !!note.body && <Text className='memo-note-photo-count'>{photos.length} 图</Text>}<Text className='memo-note-date'>{noteDate(sort === 1 ? note.createdAt : note.updatedAt)}</Text></>} actions={<>
               {!managing && <ChoiceButton iconOnly size='compact' className='button-label memo-note-pin' ariaLabel={`${note.pinned ? '取消置顶' : '置顶'}便签：${title}`} aria-pressed={note.pinned} disabled={!writable || busy} onClick={() => { void pin(note); }}><PinSymbol /></ChoiceButton>}

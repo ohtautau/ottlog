@@ -1,17 +1,15 @@
 import { showAppMessage } from '../lib/app-dialog';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Taro from '@tarojs/taro';
-import { Canvas, Image, RichText, Text, Textarea, View } from '@tarojs/components';
+import { Canvas, Image, Text, Textarea, View } from '@tarojs/components';
 import ActionButton, { ChoiceButton } from './ui-button';
-import { imageUrl } from '../api';
-import { createMarkdownRenderer } from '../lib/markdown';
+import MarkdownContent from './markdown-content';
 import { isMemoImage, MAX_MEMO_IMAGES, previewMemoImages, readMemoImage } from '../lib/memo-images';
 import type { MemoImage } from '../lib/tool-records';
 import './markdown-note-editor.css';
 import EditorFieldsLayout from './editor-fields-layout';
 
 let canvasSequence = 0;
-const renderMarkdown = createMarkdownRenderer(imageUrl,{attachmentImages:true});
 const notify = (error: unknown) => { void showAppMessage({ title: error instanceof Error ? error.message : '操作失败，请重试', icon: 'none' }); };
 
 /** Shared text/image input; progress uses the plain-text variant without Markdown modes. */
@@ -43,7 +41,7 @@ export default function MarkdownNoteEditor({ value, images: savedImages, onChang
   const preview = controlledPreview ?? localPreview;
   const setPreview = (value:boolean) => { setLocalPreview(value);onPreviewChange?.(value); };
   const showingPreview = format === 'markdown' && preview;
-  const markdown = useMemo(() => showingPreview ? renderMarkdown(value) : '', [showingPreview, value]);
+  const previewIdentity = identity.current;
   async function insertImage() {
     const before = current.current;
     if (before.disabled || operating.current || !owner || !before.canInsertImage || before.images.length >= MAX_MEMO_IMAGES) return;
@@ -72,7 +70,7 @@ export default function MarkdownNoteEditor({ value, images: savedImages, onChang
   useEffect(() => { if (handledInsertion.current !== insertionSignal) { handledInsertion.current = insertionSignal; void insertImage(); } }, [insertionSignal]);
   return <EditorFieldsLayout topSpace={false} className={`markdown-note-editor${density === 'compact' ? ' is-compact' : ''}${format === 'plain' ? ' is-plain' : ''}${minimal ? ' is-minimal' : ''} ${className}`}>
     {Taro.getEnv() !== Taro.ENV_TYPE.WEB && <Canvas id={canvasId.current} type='2d' style={{ position: 'fixed', width: '1px', height: '1px', left: '-2px', top: '0', opacity: 0, pointerEvents: 'none' }} />}
-    {showingPreview ? <View className='memo-body-preview' onClick={minimal && !locked ? () => { setPreview(false); setFocused(true); } : undefined}>{value ? <RichText nodes={markdown} selectable /> : !images.length && <Text className='tool-muted'>{emptyPreviewPlaceholder}</Text>}</View> : <Textarea className={`memo-body-input ${inputClassName}`} ariaLabel={ariaLabel} data-editor-list={navigationId} data-editor-row={recordId} onConfirm={onConfirm} confirmType={onConfirm ? 'done' : undefined} confirmHold={!!onConfirm} autoHeight={minimal} focus={focused} onFocus={onFocus} onBlur={() => {setFocused(false);onBlur?.();}} disabled={locked} value={value} placeholder={placeholder} maxlength={Math.max(maxLength, value.length)} fixed cursorSpacing={96} adjustPosition onInput={event => onChange(event.detail.value)} showConfirmBar={false} />}
+    {showingPreview ? <View className='memo-body-preview' onClick={minimal && !locked ? () => { setPreview(false); setFocused(true); } : undefined}>{value ? <MarkdownContent value={value} disabled={locked} onChange={next => { if (identity.current === previewIdentity && !locked) onChange(next); }} /> : !images.length && <Text className='tool-muted'>{emptyPreviewPlaceholder}</Text>}</View> : <Textarea className={`memo-body-input ${inputClassName}`} ariaLabel={ariaLabel} data-editor-list={navigationId} data-editor-row={recordId} onConfirm={onConfirm} confirmType={onConfirm ? 'done' : undefined} confirmHold={!!onConfirm} autoHeight={minimal} focus={focused} onFocus={onFocus} onBlur={() => {setFocused(false);onBlur?.();}} disabled={locked} value={value} placeholder={placeholder} maxlength={Math.max(maxLength, value.length)} fixed cursorSpacing={96} adjustPosition onInput={event => onChange(event.detail.value)} showConfirmBar={false} />}
     <View className='memo-editor-toolbar'>{format === 'markdown' && <View className='memo-editor-modes'><ChoiceButton className={!preview ? 'is-active' : ''} aria-pressed={!preview} disabled={locked} onClick={() => setPreview(false)}>书写</ChoiceButton><ChoiceButton className={preview ? 'is-active' : ''} aria-pressed={preview} disabled={locked} onClick={() => setPreview(true)}>预览</ChoiceButton></View>}<Text className='memo-body-count'>{value.length} / {maxLength}{images.length ? ` · ${images.length} 张图片` : ''}</Text>{showImageInsertion && <ActionButton className='memo-insert-image' ariaLabel='插入图片' disabled={locked || images.length >= MAX_MEMO_IMAGES || !canInsertImage} loading={imageBusy} onClick={() => { void insertImage(); }}><View className='memo-image-mark' aria-hidden />{imageBusy ? '处理中' : '图片'}</ActionButton>}</View>
     {!!images.length && <View className={`memo-images${showingPreview ? ' is-preview' : ''}`}>{images.map((image, index) => <View className='memo-image' key={image.id}><Image src={image.dataUrl} mode={showingPreview ? 'aspectFit' : 'aspectFill'} ariaLabel={`${ariaLabel}图片 ${index + 1}`} onClick={() => { void previewMemoImages(images, index).catch(notify); }} />{!showingPreview && <ActionButton appearance='icon' context='overlay' className='memo-image-remove' ariaLabel={`移除图片 ${index + 1}`} disabled={locked} onClick={() => onImagesChange(images.filter(item => item.id !== image.id))}>×</ActionButton>}</View>)}</View>}
   </EditorFieldsLayout>;
