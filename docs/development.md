@@ -1,5 +1,11 @@
 # 开发说明
 
+### 2026-12-15 清单完成进度、一键取消与易读列表
+
+MemoEditorFields共用ChecklistProgress于正文上方展示真实完成数及进度，零项不显示，零完成禁用取消。clearMarkdownTaskChecks复用解析定位，只修改真实已勾选字符；clearMemoChecks同时清空有效原生清单完成位，保留ID、顺序、图片、标签及异常旧字段，无改变时返回原对象。创建与已有编辑沿各自原草稿／自动保存／重试，无批量外部写入。便签清单预览收紧标题／段落间距，分组20px、清单行44px下限及细分隔，已完成HTML块显式划线、不影响子清单。非清单便签及其他Markdown宿主保持原排版。
+
+模型覆盖真实／代码／转义／CRLF标记批量清空、原生清单、零变更、元数据引用与未知字段。隔离本地浏览器1440×900／390×844／320×667／390×440全部通过，原创建及编辑回归保留，新增混合清单完成数、一键清空、零完成禁用、失败同ID重试、重开状态、29项清空与owner隔离；无真实业务写入。mini模型／类型、web类型／定向lint通过。
+
 ### 2026-12-15 便签Markdown勾选与卡片预览
 
 最终源码9ba7bd0已在隔离本地、候选及正式HTTPS资源通过四视口完整检查，含创建／已有编辑、保存失败重试与摘要完整行几何。正式镜像`ottlog-web:20261215T082134Z-0725039ec3c4`于2026-12-15T08:23:37.417366054Z启动且healthy；固定broker六步发布／回退验证／QA清理通过，备份`/home/ubuntu/ottlog/backups/api-edge-20261215T082336Z`保留a5bf763ccb14，首次备份`/home/ubuntu/ottlog/backups/api-edge-20261215T081816Z`保留本轮前3755a5d83c2f。API原容器／镜像／启动身份保持，临时3017通道关闭。服务器审查副本位于`/home/ubuntu/ottbot-workspace/ottlog-memo-markdown-9ba7bd00b74e-reviewed`，原handoff检出的未提交修改及HEAD保持。

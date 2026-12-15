@@ -1,0 +1,7 @@
+.checklist-progress { margin:4PX 0 12PX;min-width:0; }
+.checklist-progress-heading { display:flex;align-items:center;justify-content:space-between;gap:8PX; }
+.checklist-progress-count { color:#b9dbca;font-size:14PX;font-variant-numeric:tabular-nums;white-space:nowrap; }
+.checklist-progress-clear.ui-button { flex:none;gap:6PX;padding:0 4PX;min-height:40PX;font-size:13PX; }
+.checklist-progress-clear .reset-symbol { width:18PX;height:18PX; }
+.checklist-progress-track { height:4PX;overflow:hidden;border-radius:4PX;background:#30474f; }
+.checklist-progress-fill { height:100%;background:#b9dbca;border-radius:inherit; }

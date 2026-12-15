@@ -4,7 +4,11 @@
 .markdown-task-toggle.ui-button { flex:none;width:40PX;height:40PX;min-height:40PX;margin:0; }
 .markdown-task-box { display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:20PX;height:20PX;border:2PX solid #91b4aa;border-radius:5PX;color:#b9dbca; }
 .markdown-task-copy { flex:1;min-width:0;padding-top:4PX; }
-.markdown-task-item.is-checked > .markdown-task-copy { opacity:.7; }
+.markdown-task-completed { opacity:.65; }
 .markdown-task-bullet { flex:none;width:40PX;padding-top:4PX;text-align:center;line-height:32PX;color:#a8bfc5; }
 .markdown-task-quote { padding:8PX 12PX;border-left:4PX solid #91ccbc;background:#182b38; }
 .markdown-task-copy .markdown-task-list { margin-top:4PX; }
+.markdown-content.is-checklist { font-size:16PX;line-height:1.65; }
+.is-checklist .markdown-task-list { margin:4PX 0 16PX; }
+.is-checklist .markdown-task-item { min-height:44PX;border-bottom:1PX solid #344753; }
+.is-checklist .markdown-task-copy { padding-top:7PX;padding-bottom:6PX; }

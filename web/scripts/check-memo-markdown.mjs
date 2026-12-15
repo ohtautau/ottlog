@@ -10,6 +10,7 @@ try{for(const [width,height] of [[1440,900],[390,844],[320,667],[390,440]]){
  const context=await browser.newContext({viewport:{width,height},hasTouch:true,serviceWorkers:'block'}),page=await context.newPage(),writes=[],errors=[];
  let owner='md-fixture';const notes={version:1,notes:[note('travel','旅行清单',body),note('unrelated','其他便签','原内容'),note('long','长清单','## 清单\n'+Array.from({length:29},(_,i)=>`- [ ] 物品${i+1}`).join('\n'))]};
  const states={'md-fixture':notes,'md-other':{version:1,notes:[]}};
+ notes.notes[0].checklist=[{id:'native-done',title:'原生已完成',completed:true},{id:'native-open',title:'原生未完成',completed:false}];
  await page.addInitScript(()=>{const set=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(window.__markdownFail&&key.startsWith('ottlog-tool-v1:')&&key.endsWith(':memos'))throw Error('isolated storage failure');return set.call(this,key,value);};});
  await context.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());
@@ -31,11 +32,14 @@ try{for(const [width,height] of [[1440,900],[390,844],[320,667],[390,440]]){
  expect(writes).toEqual([]);await card.click();
  const editor=page.locator('.document-editor-sheet'),preview=editor.locator('.memo-body-preview'),toggle=editor.getByRole('button',{name:'便签 Markdown 预览',exact:true});
  await expect(toggle).toHaveAttribute('aria-pressed','true');await expect(preview.locator('.markdown-task-toggle')).toHaveCount(4);
+ await expect(editor.getByRole('progressbar',{name:'清单完成进度'})).toHaveAttribute('aria-valuemax','6');
+ await expect(editor.getByRole('progressbar',{name:'清单完成进度'})).toHaveAttribute('aria-valuenow','2');
  await expect(preview.locator('pre')).toContainText('- [ ] 代码示例');
  const passport=preview.getByRole('button',{name:'勾选：护照、身份证',exact:true});await passport.scrollIntoViewIfNeeded();
  const box=await passport.boundingBox();expect(box.width).toBeGreaterThanOrEqual(40);expect(box.height).toBeGreaterThanOrEqual(40);
  if(width<600)await passport.tap();else{await passport.focus();await passport.press('Space');}
  await expect(toggle).toHaveAttribute('aria-pressed','true');await expect(preview.getByRole('button',{name:'取消勾选：护照、身份证',exact:true})).toHaveAttribute('aria-pressed','true');
+ await expect(preview.locator('.markdown-task-completed [style*="line-through"]').first()).toBeVisible();
  await expect.poll(()=>states['md-fixture'].notes[0].body).toBe(body.replace('- [ ] **护照**','- [x] **护照**'));
  expect(states['md-fixture'].notes[0].id).toBe('travel');expect(states['md-fixture'].notes[1]).toEqual(notes.notes[1]);
  await preview.getByRole('button',{name:'勾选：充电线',exact:true}).click();await preview.getByRole('button',{name:'取消勾选：手机',exact:true}).click();
@@ -53,6 +57,16 @@ try{for(const [width,height] of [[1440,900],[390,844],[320,667],[390,440]]){
  await page.screenshot({path:`${out}/${width}-${height}-editor.png`});
  await page.keyboard.press('Escape');await expect(editor).toHaveCount(0);await page.reload();await card.click();
  await expect(page.getByRole('button',{name:'取消勾选：充电线',exact:true})).toHaveAttribute('aria-pressed','true');
+ if(width===1440)await page.evaluate(()=>window.__markdownFail=true);
+ await editor.getByRole('button',{name:'取消全部勾选',exact:true}).click();
+ await expect(editor.getByRole('progressbar',{name:'清单完成进度'})).toHaveAttribute('aria-valuenow','0');
+ await expect(editor.getByRole('button',{name:'取消全部勾选',exact:true})).toBeDisabled();
+ await expect(preview.locator('.markdown-task-toggle[aria-pressed="true"]')).toHaveCount(0);
+ if(width===1440){await expect(editor.getByRole('button',{name:'重试',exact:true})).toBeVisible({timeout:10000});await page.evaluate(()=>window.__markdownFail=false);await editor.getByRole('button',{name:'重试',exact:true}).click();}
+ await expect.poll(()=>states['md-fixture'].notes[0].body).toBe(body.replace('- [x] 手机','- [ ] 手机'));
+ expect(states['md-fixture'].notes[0].checklist).toEqual(notes.notes[0].checklist.map(row=>({...row,completed:false})));
+ await page.keyboard.press('Escape');await page.reload();await card.click();
+ await expect(editor.getByRole('progressbar',{name:'清单完成进度'})).toHaveAttribute('aria-valuenow','0');
  await page.keyboard.press('Escape');
  if(width>=390&&height>600){
   await page.getByRole('button',{name:'创建便签',exact:true}).click();const composer=page.locator('.entry-composer');
@@ -63,11 +77,15 @@ try{for(const [width,height] of [[1440,900],[390,844],[320,667],[390,440]]){
   await expect.poll(()=>states['md-fixture'].notes.find(n=>n.title==='新建Markdown')?.body).toBe('## 新清单\n- [x] 新事项');
   expect(states['md-fixture'].notes.filter(n=>n.title==='新建Markdown')).toHaveLength(1);
   expect(states['md-fixture'].notes.find(n=>n.title==='新建Markdown').checklist).toBeUndefined();
+  await composer.getByRole('button',{name:'取消全部勾选',exact:true}).click();
+  await expect.poll(()=>states['md-fixture'].notes.find(n=>n.title==='新建Markdown')?.body).toBe('## 新清单\n- [ ] 新事项');
   await page.keyboard.press('Escape');await expect(composer).toHaveCount(0);
  }
  await page.getByRole('button',{name:'编辑便签：长清单',exact:true}).click();
  await expect(editor.locator('.markdown-task-toggle')).toHaveCount(29);await editor.getByRole('button',{name:'勾选：物品29',exact:true}).click();
  await expect.poll(()=>states['md-fixture'].notes.find(n=>n.id==='long').body.endsWith('- [x] 物品29')).toBe(true);
+ await editor.getByRole('button',{name:'取消全部勾选',exact:true}).click();
+ await expect.poll(()=>states['md-fixture'].notes.find(n=>n.id==='long').body.includes('[x]')).toBe(false);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  owner='md-other';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await expect(editor).toHaveCount(0,{timeout:15000});
  expect(writes.every(write=>write.owner==='md-fixture')).toBe(true);expect(errors).toEqual([]);await context.close();

@@ -14,6 +14,8 @@ import { memoStateFits, withMemo } from '../lib/memo-images';
 import PrioritySelect from './priority-select';
 import MemoFieldsLayout from './memo-fields-layout';
 import MarkdownNoteEditor from './markdown-note-editor';
+import ChecklistProgress from './checklist-progress';
+import { clearMemoChecks, memoChecklistProgress } from '../lib/memo-checks';
 import { PinSymbol } from './manage-symbol';
 
 /** Memo-specific controls used by the shared creator and the original-record editor. */
@@ -40,13 +42,20 @@ export default function MemoEditorFields({ draft, onChange, tagsText, onTagsChan
   const locked = disabled || imageBusy;
   const priority = draft.priority || 'none';
   const selectedTags = parseTodoTags(tagsText);
+  const checklistProgress = memoChecklistProgress(draft);
+  function uncheckAll() {
+    const now = current.current;
+    if (locked || now.disabled || now.owner !== owner || now.draft.id !== draft.id) return;
+    const next = clearMemoChecks(now.draft);
+    if (next !== now.draft) change(next);
+  }
 
   return <>
     {actions && <View className='entry-pane-heading'><View/><View className='entry-pane-actions'><PrioritySelect className='memo-priority-field' ariaLabel={`选择便签优先度：${habitPriorityLabels[priority]}`} triggerClassName='memo-priority-trigger' open={priorityOpen} onOpenChange={setPriorityOpen} disabled={locked} options={habitPriorities.map(value => ({ value, label: habitPriorityLabels[value], ariaLabel: `优先度${habitPriorityLabels[value]}`, color: memoPriorityColor(value), outlined: value === 'none' }))} value={priority} onChange={value => change({ priority: value })} />{actions}</View></View>}
     <MemoFieldsLayout title={<>
         <EntityTitleInput className='memo-title-input' ariaLabel='便签标题' focus={titleFocused} onBlur={() => setTitleFocused(false)} disabled={locked} value={draft.title} placeholder={MEMO_TITLE_PLACEHOLDER} maxlength={Math.max(80, draft.title.length)} cursorSpacing={96} adjustPosition onInput={event => change({ title: event.detail.value })} />
         {!actions && <PrioritySelect className='memo-priority-field' ariaLabel={`选择便签优先度：${habitPriorityLabels[priority]}`} triggerClassName='memo-priority-trigger' open={priorityOpen} onOpenChange={setPriorityOpen} disabled={locked} options={habitPriorities.map(value => ({ value, label: habitPriorityLabels[value], ariaLabel: `优先度${habitPriorityLabels[value]}`, color: memoPriorityColor(value), outlined: value === 'none' }))} value={priority} onChange={value => change({ priority: value })} />}
-      </>} body={<><MarkdownNoteEditor value={draft.body} images={draft.images} onChange={body => change({ body })} onImagesChange={images => change({ images }, true)}
+      </>} body={<><ChecklistProgress {...checklistProgress} disabled={locked} onClear={uncheckAll} /><MarkdownNoteEditor checklistMode={checklistProgress.total > 0} value={draft.body} images={draft.images} onChange={body => change({ body })} onImagesChange={images => change({ images }, true)}
         owner={owner} recordId={draft.id} disabled={locked} maxLength={6000} ariaLabel='便签内容' placeholder={minimal ? '备注' : '写下内容…'} minimal={minimal} preview={preview} onPreviewChange={onPreviewChange} emptyPreviewPlaceholder='备注' insertionSignal={insertionSignal} showImageInsertion={!minimal}
         canInsertImage={mediaWritable && memoSource.ready && memoSource.owner === owner && isMemoState(memoSource.value)}
         onBusyChange={value => { setImageBusy(value); onBusyChange?.(value); }}

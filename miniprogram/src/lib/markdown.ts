@@ -31,6 +31,13 @@ export function setMarkdownTaskChecked(content: string, task: MarkdownTask, chec
   const current = markdownTasks(content).find(item => item.line === task.line && item.offset === task.offset && item.label === task.label && item.checked === task.checked);
   return current && current.checked !== checked ? content.slice(0, current.offset) + (checked ? 'x' : ' ') + content.slice(current.offset + 1) : content;
 }
+export function clearMarkdownTaskChecks(content: string): string {
+  const checked = markdownTasks(content).filter(task => task.checked);
+  if (!checked.length) return content;
+  const characters = content.split('');
+  checked.forEach(task => { characters[task.offset] = ' '; });
+  return characters.join('');
+}
 
 /** RichText does not inherit browser stylesheet selectors consistently. Style each node. */
 export function createMarkdownRenderer(resolveImage: (source: string) => string, { inheritTypography = false, compact = false, attachmentImages = false, passive = false }: { inheritTypography?: boolean; compact?: boolean; attachmentImages?: boolean; passive?: boolean } = {}) {
@@ -59,7 +66,7 @@ export function createMarkdownRenderer(resolveImage: (source: string) => string,
   });
   markdown.renderer.rules.heading_open = (tokens, index, options, _env, renderer) => {
     const level = Number(tokens[index].tag.slice(1));
-    const size = [30, 27, 23, 20, 18, 17][level - 1] || 20;
+    const size = (compact ? [22, 20, 18, 17, 16, 16] : [30, 27, 23, 20, 18, 17])[level - 1] || 20;
     tokens[index].attrSet('style', textStyle(`font-size:${size}px;font-weight:800;line-height:1.5;margin:${passive ? '0 0 4px' : compact ? '8px 0 4px' : '30px 0 14px'};color:#f3eee4;`));
     return renderer.renderToken(tokens, index, options);
   };

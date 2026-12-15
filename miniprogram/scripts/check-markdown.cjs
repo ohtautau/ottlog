@@ -64,3 +64,21 @@ assert(flat.some(row=>row.kind==='html'&&row.html.includes('href="https://exampl
 assert.match(render('- [ ] 待办\n- [x] 完成'),/☐ 待办/);assert.match(render('- [ ] 待办\n- [x] 完成'),/☑ 完成/);
 assert(!moduleContext.exports.createMarkdownRenderer(x=>x,{passive:true})('[链接](https://example.com)').includes('<a '),'Card previews do not nest links in their navigation button');
 console.log('PASS Markdown tasks: native block structure, nested/ordered/quoted lists, safe source toggles, CRLF, references, code and escapes, passive card preview.');
+const reset=moduleContext.exports.clearMarkdownTaskChecks(checklist);
+assert.equal(reset,checklist.replace('- [X] 子项','- [ ] 子项').replace('3. [x] 引用事项','3. [ ] 引用事项'));
+assert.equal(moduleContext.exports.clearMarkdownTaskChecks(reset),reset,'Unchecking an already clear list is a no-op');
+const modules=new Map([['./markdown',moduleContext.exports],['./text-whitespace',textExports]]);
+function localModule(name){
+ if(modules.has(name))return modules.get(name);
+ if(!name.startsWith('./'))return createRequire(source)(name);
+ const file=path.resolve(__dirname,'../src/lib',name+'.ts'),output=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText,exports={};
+ modules.set(name,exports);vm.runInNewContext(output,{exports,require:localModule},{filename:file});return exports;
+}
+const {clearMemoChecks,memoChecklistProgress}=localModule('./memo-checks');
+const memo=Object.freeze({id:'stable',body:checklist,images:Object.freeze([{id:'image'}]),tags:Object.freeze(['出行']),checklist:Object.freeze([Object.freeze({id:'a',title:'已准备',completed:true}),Object.freeze({id:'b',title:'待准备',completed:false})])});
+assert.equal(memoChecklistProgress(memo).total,6);assert.equal(memoChecklistProgress(memo).completed,3);
+const cleared=clearMemoChecks(memo);assert.equal(cleared.id,memo.id);assert.equal(cleared.body,reset);assert.equal(cleared.checklist[0].completed,false);assert.equal(cleared.checklist[1],memo.checklist[1]);assert.equal(cleared.images,memo.images);assert.equal(cleared.tags,memo.tags);
+assert.equal(memoChecklistProgress(cleared).completed,0);assert.equal(clearMemoChecks(cleared),cleared);
+const legacy=clearMemoChecks({body:'- [x] 有效',checklist:'unknown'});assert.equal(legacy.checklist,'unknown');
+assert(!Object.hasOwn(clearMemoChecks({body:'- [x] 有效'}),'checklist'),'No default checklist field is added');
+console.log('PASS clear memo checks: all genuine markers and native rows, no-op, stable metadata, unknown legacy fields and source preservation.');
